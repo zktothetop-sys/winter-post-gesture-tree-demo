@@ -2,13 +2,12 @@ import { CONFIG, STATE } from './config.js';
 import { particleSystem } from './particle.js';
 import { setStatus, setDebug } from './ui.js';
 
-const WASM = new URL('../vendor/mediapipe/wasm',import.meta.url).href;
-const MODEL = new URL('../vendor/mediapipe/models/hand_landmarker.task',import.meta.url).href;
+import { claimHandEngine, discardWarmHandEngine } from './hand-engine.js';
 const MODE_LABEL = { TREE:'握拳 · 聚成树', SCATTER:'张掌 · 散为星云', FOCUS:'捏合 · 放大画片' };
 let active=null, video, button, preview;
 const stopTracks = s => s?.getTracks().forEach(t => t.stop());
 function log(code, value) {
-    console.info('[冬夜留影 1.3]', code, value ?? '');
+    console.info('[冬夜留影 1.4]', code, value ?? '');
     document.documentElement.dataset.cameraEvent=code;
 }
 function setPhase(phase) {
@@ -23,7 +22,7 @@ function setPhase(phase) {
 function handPose(p) {const d=document.documentElement.dataset;if(d.handPose!==p)d.handPose=p;}
 function stop(message, code='STOP') {
     const a=active;
-    active=null;
+    active=null; discardWarmHandEngine();
     if(a) { cancelAnimationFrame(a.raf); clearTimeout(a.timer); stopTracks(a.stream); try {a.model?.close();} catch{} }
     video.pause(); video.srcObject=null; preview.hidden=true;
     STATE.hand.detected=false; STATE.mode='TREE'; STATE.focusTarget=null;
@@ -45,7 +44,7 @@ export function bindGestures() {
             if (permissions && (await permissions.query({name:'camera'})).state==='denied') {
                 if (!active && token===foreground && !document.hidden) {
                     setStatus('未获摄像头权限，可在浏览器网站设置中允许。');
-                    log('CAMERA_NotAllowedError');
+                    discardWarmHandEngine();log('CAMERA_NotAllowedError');
                 }
                 return;
             }
@@ -79,14 +78,7 @@ async function start(source) {
         if (a!==active) return;
         stage='model'; setStatus('正在加载手势模型，首次打开请稍候…');
         a.timer=setTimeout(()=>{if(a===active && !a.model)setStatus('模型加载中，可等待或取消后重试')},12000);
-        const {FilesetResolver,HandLandmarker}=await import('@mediapipe/tasks-vision');
-        if(a!==active)return;
-        const vision=await FilesetResolver.forVisionTasks(WASM);
-        const make=delegate=>HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numHands:1});
-        if(a!==active)return;
-        let model;
-        try { model=await make('GPU'); }
-        catch(err) { if(a!==active)return; log('CPU_FALLBACK',err.name); model=await make('CPU'); }
+        const model=await claimHandEngine();
         if(a!==active){model.close();return;}
         clearTimeout(a.timer); a.model=model; setPhase('running'); setStatus('伸出一只手，试试张掌'); log('READY');
         const frame=now=>{

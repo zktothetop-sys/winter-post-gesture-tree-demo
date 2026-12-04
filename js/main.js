@@ -1,5 +1,5 @@
 /**
- * 入口：按顺序搭好场景，先跑起渲染循环，再去后台加载手势模型。
+ * 访客读完信后启动树；相机复用拆信时准备好的识别模型。
  */
 import { STATE, applyQuality } from './config.js';
 import { initScene, composer, controls, mainGroup, clock } from './scene.js';
@@ -16,7 +16,7 @@ const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
 function boot() {
     const tier = applyQuality();
-    console.info('[冬夜留影 1.3] RENDER', {quality:tier, reducedMotion:!!reducedMotion?.matches});
+    console.info('[冬夜留影 1.4] RENDER', {quality:tier, reducedMotion:!!reducedMotion?.matches});
 
     // 要在 initUI 之前确定，否则首次引导会盖在演示画面上
     initDemo(pickRandomPhoto);
@@ -86,7 +86,7 @@ function updateRotation(dt) {
 }
 
 try { boot(); } catch(err) {
-    console.error('[winter 1.3] WEBGL_BOOT', err);
+    console.error('[winter 1.4] WEBGL_BOOT', err);
     const el=document.getElementById('loader');
     el.hidden=false; el.textContent='3D 场景没有启动。请用较新的 Safari 或 Chrome 打开，并确认浏览器允许 WebGL。';
 }

@@ -323,69 +323,61 @@ function wanderingJewels(){
 }
 
 function starTop(){
-    // Solid cut-silver star, not a halo substituted for the star. Ten faces
-    // surround a raised centre. The pale rim stays legible over the soft light.
-    const group=new THREE.Group(), vertices=[],colors=[];
-    const outer=1.58,inner=.655;
-    function xy(i){
-        const a=Math.PI/2+i*Math.PI/5, r=i%2?inner:outer;
-        return [Math.cos(a)*r,Math.sin(a)*r];
-    }
-    const facets=[
-        [.91,.95,1.],[.77,.82,.97],[.97,.97,1.],[.83,.89,1.],
-        [.98,.99,1.],[.79,.84,.96],[.92,.95,1.],[.75,.82,.95],
-        [.99,1.,1.],[.88,.91,1.]
-    ];
-    for(let i=0;i<10;i++){
-        const p=xy(i),q=xy(i+1),c=facets[i],factor=i%2?.97:1;
-        vertices.push(0,0,.38,p[0],p[1],0,q[0],q[1],0);
-        colors.push(1.,1.,1.,c[0]*factor,c[1]*factor,c[2]*factor,...c);
-    }
-    const geometry=new THREE.BufferGeometry();
-    geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    const crystal=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
-        vertexColors:true,side:THREE.DoubleSide,toneMapped:false,
-        vertexShader:`varying vec3 facet;void main(){facet=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader:`varying vec3 facet;void main(){gl_FragColor=vec4(facet,1.);}`
-    }));
-    group.add(crystal);
-    // One analytical lens halo instead of full-screen bloom: long silver rays,
-    // a pink-violet outer gradient, and a steady bright centre between breaths.
-    const halo=new THREE.Mesh(new THREE.PlaneGeometry(10.2,10.2),new THREE.ShaderMaterial({
-        uniforms:{phase:elapsed},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,
-        vertexShader:`varying vec2 st;void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    // The portrait is cropped from the agreed, reduced neutral proof. Keep
+    // its pearl face opaque (especially dark eyes); only its glow is translucent.
+    // Pixel coordinates here refer to the exact 320 × 196 delivered crop.
+    const group=new THREE.Group(),loaded={value:0};
+    const imageURL=new URL('../assets/kitty-topper.webp',import.meta.url);
+    const artwork=new THREE.TextureLoader().load(imageURL.href,()=>{loaded.value=1;},undefined,
+        ()=>console.warn('[winter 1.4] KITTY_TOPPER_TEXTURE_UNAVAILABLE'));
+    artwork.colorSpace=THREE.NoColorSpace; // shader works in the authored display colours
+    artwork.magFilter=THREE.LinearFilter;artwork.minFilter=THREE.LinearMipmapLinearFilter;
+    const worldPerPixel=3./131.,padX=32,padTop=18,virtualWidth=384,virtualHeight=248,chin=188;
+    const mat=new THREE.ShaderMaterial({
+        uniforms:{art:{value:artwork},loaded,phase:elapsed},transparent:true,
+        depthWrite:false,blending:THREE.NormalBlending,toneMapped:false,
+        vertexShader:`varying vec2 vUV;void main(){
+            vUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
         fragmentShader:`
-            varying vec2 st;uniform float phase;
+            uniform sampler2D art;uniform float loaded,phase;varying vec2 vUV;
+            float pulse(float t,float begin,float peak,float endAt){
+                return smoothstep(begin,peak,t)*(1.-smoothstep(peak,endAt,t));
+            }
+            float ray(vec2 q,float angle,float strength){
+                float c=cos(angle),s=sin(angle);
+                q=mat2(c,-s,s,c)*q;
+                vec2 a=abs(q);float r2=dot(q,q);
+                float axes=exp(-a.x*a.x/2.8-a.y/24.)+exp(-a.y*a.y/3.7-a.x/29.);
+                vec2 b=abs(vec2(q.x+q.y,q.x-q.y))*.707;
+                float cut=exp(-b.x*b.x/2.-b.y/15.)+exp(-b.y*b.y/2.-b.x/15.);
+                return clamp((.9*axes+.48*cut+.42*exp(-r2/500.)+.14*exp(-r2/1800.))*strength,0.,1.);
+            }
             void main(){
-                vec2 q=st;vec2 b=abs(q);float r=length(q);
-                float breath=.93+.07*sin(phase*1.2);
-                float core=exp(-4.2*r),veil=exp(-4.4*r*r);
-                float flare=exp(-b.x*57.-b.y*3.65)+exp(-b.y*62.-b.x*3.2);
-                vec2 v=abs(vec2(q.x+q.y,q.x-q.y))*.707;
-                float diagonal=exp(-v.x*69.-v.y*5.2)+exp(-v.y*69.-v.x*5.2);
-                float rayPulse=.77+.23*sin(phase*1.52+.4);
-                vec3 light=vec3(.53,.31,.83)*veil*.38+vec3(1.,.89,.96)*core*1.16
-                    +vec3(.98,.98,1.)*(flare*.89+diagonal*.63)*rayPulse;
-                gl_FragColor=vec4(light,breath*(1.-smoothstep(.59,1.,r)));
+                vec2 px=vec2(vUV.x*384.-32.,(1.-vUV.y)*248.-18.);
+                vec2 src=vec2(px.x/320.,1.-px.y/196.);
+                vec4 decal=loaded>.5?texture2D(art,clamp(src,0.,1.)):vec4(0.);
+                float t=mod(phase,4.5);
+                float a=ray(px-vec2(112.,101.),.015,pulse(t,.2,1.16,2.18));
+                float b=ray(px-vec2(208.,96.),-.045,pulse(t,2.03,3.20,4.38));
+                // Flare only at the ear/bow, never over the eyes or nose.
+                float flare=(1.-(1.-a)*(1.-b))*(1.-smoothstep(123.,145.,px.y));
+                vec2 u=(px-vec2(160.,145.))/vec2(105.,65.);
+                float r=length(u);
+                float veil=.16*exp(-2.15*r*r)*(1.-smoothstep(.74,1.25,r))*loaded;
+                vec3 under=vec3(.58,.42,.69)*veil*(1.-decal.a)+decal.rgb*decal.a;
+                float alpha=decal.a+veil*(1.-decal.a);
+                vec3 glint=mix(vec3(1.,.965,1.),vec3(.945,.985,1.),b/(.0001+a+b));
+                under=under*(1.-flare)+glint*flare;alpha=alpha*(1.-flare)+flare;
+                if(alpha<.003)discard;
+                gl_FragColor=vec4(under/max(alpha,.003),alpha);
             }`
-    }));
-    halo.position.z=-.07;halo.renderOrder=1;group.add(halo);
-    // Tight warm-white nucleus floating just above the silver facets; the
-    // translucent edges feather down before they can erase the five points.
-    const nucleus=new THREE.Mesh(new THREE.PlaneGeometry(3.38,3.38),new THREE.ShaderMaterial({
-        uniforms:{phase:elapsed},transparent:true,depthWrite:false,toneMapped:false,
-        vertexShader:`varying vec2 st;void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader:`varying vec2 st;uniform float phase;void main(){
-            vec2 q=st-vec2(-.018,.026),b=abs(q);float r=length(q);
-            float fire=exp(-12.*r*r),gloss=exp(-47.*b.x-4.1*b.y)+exp(-47.*b.y-4.1*b.x);
-            vec3 c=mix(vec3(1.,.90,.81),vec3(1.,1.,.98),smoothstep(.32,.88,fire));
-            float opacity=clamp(fire*.93+gloss*(.53+.08*sin(phase*1.15)),0.,1.)*(1.-smoothstep(.57,.99,r));
-            gl_FragColor=vec4(c,opacity);
-        }`
-    }));
-    nucleus.position.z=.41;nucleus.renderOrder=3;group.add(nucleus);
-    group.position.y=spine(1)[2]+1.04;mainGroup.add(group);crown=group;
+    });
+    const face=new THREE.Mesh(new THREE.PlaneGeometry(virtualWidth*worldPerPixel,virtualHeight*worldPerPixel),mat);
+    // Retain the old star's ~3-unit footprint. The chin, not the centre of
+    // the padded bitmap, sits directly on the top of the silver helix.
+    face.position.set((virtualWidth*.5-padX-160)*worldPerPixel,(chin+padTop-virtualHeight*.5)*worldPerPixel,0);
+    face.renderOrder=3;group.add(face);group.position.y=spine(1)[2]-.035;mainGroup.add(group);crown=group;
 }
 
 export function createTree(){stardust();wanderingJewels();starTop();}
@@ -399,7 +391,7 @@ export function updateStar(){
     projection.value=renderer.domElement.height*.5/Math.tan(camera.fov*Math.PI/360);
     if(crown){
         crown.lookAt(camera.position);
-        crown.scale.setScalar((1-morph.value)*(1+.023*Math.sin(elapsed.value*1.2)));
+        crown.scale.setScalar(1-morph.value);
         crown.visible=morph.value<.995;
     }
 }
