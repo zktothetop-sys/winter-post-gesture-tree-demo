@@ -41,7 +41,7 @@
     var code = root.dataset.cameraEvent || '';
     if (code === 'READY' || code === 'REQUEST') { help.open = false; }
     else if (code === 'NO_CAMERA_API' || code === 'DETECT_ERROR' || /^(CAMERA_|MODEL_)/.test(code)) {
-      help.open = true;
+      help.open = root.dataset.cameraSource !== 'auto';
     }
   }
   new MutationObserver(onCameraChange).observe(root, {attributes:true, attributeFilter:['data-camera-event']});

@@ -1,74 +1,14 @@
-/**
- * 飘雪。挂在 scene 而非 mainGroup 上，所以树旋转时雪不会跟着转。
- */
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { scene, clock } from './scene.js';
-import { createSnowflakeTexture } from './utils.js';
-
-const AREA = { x: 100, y: 60, z: 60 };
-const RESET_BELOW = -30;
-const RESET_TO = 30;
-
-let snowSystem = null;
-/**
- * 每片雪花的下落速度与摆动幅度。
- * 原来这些值被塞进了名为 `userData` 的 BufferAttribute —— 着色器根本用不到，
- * 却每帧都占着显存。放在普通数组里就好。
- */
-let fallSpeeds = null;
-let swayAmounts = null;
-
-export function createSnow() {
-    const count = CONFIG.particles.snowCount;
-    const positions = new Float32Array(count * 3);
-    fallSpeeds = new Float32Array(count);
-    swayAmounts = new Float32Array(count);
-
-    for (let i = 0; i < count; i++) {
-        positions[i * 3] = THREE.MathUtils.randFloatSpread(AREA.x);
-        positions[i * 3 + 1] = THREE.MathUtils.randFloatSpread(AREA.y);
-        positions[i * 3 + 2] = THREE.MathUtils.randFloatSpread(AREA.z);
-
-        fallSpeeds[i] = 6 + Math.random() * 12;   // 单位/秒
-        swayAmounts[i] = 0.1 + Math.random() * 0.5;
-    }
-
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-
-    const material = new THREE.PointsMaterial({
-        color: 0xffffff,
-        size: 0.4,
-        map: createSnowflakeTexture(),
-        transparent: true,
-        opacity: 0.8,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-    });
-
-    snowSystem = new THREE.Points(geometry, material);
-    snowSystem.frustumCulled = false;
-    scene.add(snowSystem);
+import { scene, renderer, clock } from './scene.js';
+let snow;
+export function createSnow(){
+    const n=CONFIG.particles.snowCount,pos=new Float32Array(n*3),seeds=new Float32Array(n);
+    for(let i=0;i<n;i++){pos[3*i]=(Math.random()-.5)*69;pos[3*i+1]=(Math.random()-.5)*56;pos[3*i+2]=-8-Math.random()*54;seeds[i]=Math.random();}
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('seed',new THREE.BufferAttribute(seeds,1));
+    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{t:{value:0},pr:{value:1}},
+        vertexShader:'attribute float seed;uniform float t,pr;varying float lum;void main(){vec3 p=position;p.y=mod(p.y+28.-t*(.17+.28*seed),56.)-28.;p.x+=sin(t*.16+seed*44.)*.42;vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=pr*(2.+seed*2.8);lum=.18+.3*seed;}',
+        fragmentShader:'varying float lum;void main(){float r=length(gl_PointCoord*2.-1.);float a=exp(-6.*r*r)*(1.-smoothstep(.64,1.,r));gl_FragColor=vec4(.86,.91,1.,lum*a);}'});
+    snow=new THREE.Points(geo,mat);snow.frustumCulled=false;snow.renderOrder=-1;scene.add(snow);
 }
-
-export function updateSnow(dt) {
-    if (!snowSystem) return;
-
-    const positions = snowSystem.geometry.attributes.position.array;
-    const t = clock.elapsedTime;
-
-    for (let i = 0; i < CONFIG.particles.snowCount; i++) {
-        // 乘 dt：原实现每帧固定位移，144Hz 屏幕上雪会下得比 60Hz 快一倍多
-        positions[i * 3 + 1] -= fallSpeeds[i] * dt;
-        positions[i * 3] += Math.sin(t * 2 + i) * swayAmounts[i] * dt;
-
-        if (positions[i * 3 + 1] < RESET_BELOW) {
-            positions[i * 3] = THREE.MathUtils.randFloatSpread(AREA.x);
-            positions[i * 3 + 1] = RESET_TO;
-            positions[i * 3 + 2] = THREE.MathUtils.randFloatSpread(AREA.z);
-        }
-    }
-
-    snowSystem.geometry.attributes.position.needsUpdate = true;
-}
+export function updateSnow(){if(snow){snow.material.uniforms.t.value=clock.elapsedTime;snow.material.uniforms.pr.value=renderer.getPixelRatio();}}

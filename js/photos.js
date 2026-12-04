@@ -18,11 +18,11 @@ const photoMeshGroup = new THREE.Group();
 const textureLoader = new THREE.TextureLoader();
 
 // 框体几何/材质共享，每张照片只新建一个平面
-const FRAME_GEO = new THREE.BoxGeometry(1.4, 1.4, 0.05);
+const FRAME_GEO = new THREE.BoxGeometry(1.26, 1.26, 0.036);
 const FRAME_MAT = new THREE.MeshStandardMaterial({
     color: CONFIG.colors.champagneGold,
-    metalness: 1.0,
-    roughness: 0.1,
+    metalness: 0.62,
+    roughness: 0.32,
 });
 
 let layoutQueued = false;
@@ -111,7 +111,7 @@ export function addPhotoToScene(texture) {
 
     const photo = new THREE.Mesh(
         new THREE.PlaneGeometry(width, height),
-        new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide, toneMapped:false })
     );
     photo.position.z = 0.04;
 
@@ -144,18 +144,19 @@ export function updatePhotoLayout() {
     if (!photos.length) return;
 
     const fullH = CONFIG.particles.treeHeight;
-    const h = fullH * 0.9;
+    const h = fullH * 0.72;
     const stepY = h / photos.length;
 
     photos.forEach((p, i) => {
-        const y = -h / 2 + stepY * i + stepY / 2;
+        const y = -fullH * 0.40 + stepY * (i + 0.5);
         const normalizedH = (y + fullH / 2) / fullH;
 
-        // 比树身半径再外扩 3，让照片浮在装饰物外面
-        const r = Math.max(CONFIG.particles.treeRadius * (1.0 - normalizedH), 1.0) + 3.0;
+        // 照片沿针叶表面悬挂。
+        const r = CONFIG.particles.treeRadius * Math.pow(1.0 - normalizedH, .89) + .26;
         const angle = normalizedH * Math.PI * 2 * CONFIG.photos.loops + i * GOLDEN_ANGLE;
 
         p.posTree.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+        if(!p.placed){p.mesh.position.copy(p.posTree);p.placed=true;}
     });
 }
 

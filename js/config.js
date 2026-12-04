@@ -5,28 +5,28 @@
 
 export const CONFIG = {
     colors: {
-        bg: 0x050d1a,            // 深邃午夜蓝
-        fog: 0x050d1a,
-        champagneGold: 0xffd966,
-        deepGreen: 0x03180a,
+        bg: 0x070c0d,            // 深邃午夜蓝
+        fog: 0x070c0d,
+        champagneGold: 0xf2cc85,
+        deepGreen: 0x174d36,
         accentRed: 0x990000,
     },
 
     /**
      * 粒子数量按设备能力分档。
-     * 全部装饰物 + 金尘都走 InstancedMesh，所以数量再大也只有个位数 draw call，
-     * 真正的瓶颈是每帧要在 JS 里合成多少个矩阵 —— 手机上降档就是降这个。
+     * 针叶合批为单个网格，点光和金尘在 GPU 上移动；优先保证相机识别。
+     * DPR 同时受像素预算限制，避免长屏手机过度渲染。
      */
     quality: {
-        high:   { count: 1500, dustCount: 2000, snowCount: 1000, pixelRatio: 2 },
-        medium: { count: 1000, dustCount: 1200, snowCount: 600,  pixelRatio: 1.5 },
-        low:    { count: 700,  dustCount: 700,  snowCount: 400,  pixelRatio: 1 },
+        high:   { count: 1950, dustCount: 0, snowCount: 175, pixelRatio: 2.25 },
+        medium: { count: 1480, dustCount: 0, snowCount: 145, pixelRatio: 2.0 },
+        low:    { count: 1100, dustCount: 0, snowCount: 110, pixelRatio: 1.8 },
     },
 
     particles: {
         // count / dustCount / snowCount 由 applyQuality() 在启动时按设备填入
         treeHeight: 24,
-        treeRadius: 8,
+        treeRadius: 7.45,
     },
 
     render: {
@@ -59,7 +59,8 @@ export const CONFIG = {
     gestures: {
         fistExtensionRatio: 1.5,   // 低于此值判定为握拳
         openExtensionRatio: 1.7,   // 高于此值判定为张开
-        pinchRatio: 0.35,          // 低于此值判定为捏合
+        pinchRatio: 0.42,          // 拇指与食指靠近：进入聚焦的距离 / 掌长
+        pinchReleaseRatio: 0.53,   // 维持已捏合状态的较宽阈值，防抖动
         minHandSize: 0.02,         // 手太小（太远）时忽略，避免抖动
     },
 };

@@ -73,8 +73,9 @@ export function createPlaceholderTexture(index) {
     const [title, zenith, horizon, distant, close] = editions[ix];
     const W = 384, H = 304, artBottom = 260;
     const canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
+    canvas.width = W * 2; canvas.height = H * 2;
     const c = canvas.getContext('2d');
+    c.scale(2,2); // retina winter print
     let seed = (ix + 1) * 89143;
     const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     const disk = (x,y,r,fill) => { c.fillStyle=fill; c.beginPath(); c.arc(x,y,r,0,2*Math.PI); c.fill(); };

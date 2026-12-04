@@ -3,59 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#050d1a">
-  <meta name="description" content="一封会发光的圣诞来信。开启前置摄像头，用手势聚起星光、展开冬景、读一张照片。">
+  <meta name="theme-color" content="#030907">
+  <meta name="description" content="冬夜针叶与金色星光。握拳聚拢，张掌散开，捏合看照片。">
   <title>冬夜来信 · 手势照片圣诞树</title>
-  <link rel="stylesheet" href="css/style.css">
+  <meta name="application-name" content="冬夜来信 1.1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css?v=11">
   <script type="importmap">
-    {"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/","@mediapipe/tasks-vision":"./vendor/mediapipe/vision_bundle.mjs"}}
+{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/","@mediapipe/tasks-vision":"./vendor/mediapipe/vision_bundle.mjs","./js/config.js":"./js/config.js?v=11","./js/demo.js":"./js/demo.js?v=11","./js/gestures.js":"./js/gestures.js?v=11","./js/particle.js":"./js/particle.js?v=11","./js/photos.js":"./js/photos.js?v=11","./js/scene.js":"./js/scene.js?v=11","./js/snow.js":"./js/snow.js?v=11","./js/tree.js":"./js/tree.js?v=11","./js/ui.js":"./js/ui.js?v=11","./js/utils.js":"./js/utils.js?v=11","./js/main.js":"./js/main.js?v=11"}}
   </script>
 </head>
 <body>
-  <main aria-label="冬夜来信，互动圣诞贺卡">
-    <div id="canvas-container" aria-label="手势控制的三维圣诞树"></div>
-    <div class="folio" aria-hidden="true"></div>
-    <header class="masthead">
-      <div class="edition"><span class="mark" aria-hidden="true">✦</span><span>WINTER POST</span><i></i><span>Nº 01</span></div>
-      <h1>冬夜来信<span aria-hidden="true">.</span></h1>
-      <p class="signature" lang="en">Merry Christmas</p>
-    </header>
-    <div class="date" aria-hidden="true"><span>DEC</span><b>25</b></div>
-    <aside id="webcam-wrapper" hidden aria-label="镜像摄像头预览">
-      <video id="webcam" autoplay playsinline muted></video>
-      <small>前置镜头</small><output id="debug-info" hidden></output>
-    </aside>
-    <div id="loader" role="status"><span class="load-star" aria-hidden="true">✦</span>
-      <strong>正在点亮这棵树</strong>
-      <small id="load-note">若一直没有画面：微信右上角「…」→ 在浏览器打开；没有该选项，可复制链接到系统浏览器。</small>
-    </div>
-    <section class="controls" aria-label="手势说明与摄像头">
-      <ol class="legend" aria-label="三种手势">
-        <li><b>01</b><span>握拳<em>聚成树</em></span></li>
-        <li><b>02</b><span>张掌<em>散成星</em></span></li>
-        <li><b>03</b><span>捏合<em>看照片</em></span></li>
-      </ol>
-      <div class="actions">
-        <button id="camera-toggle" type="button" disabled aria-pressed="false">开启手势</button>
-        <label class="photo-button" title="从本机选择照片，仅在本次打开时显示">
-          <span aria-hidden="true">＋</span> 加照片
-          <input type="file" id="file-input" accept="image/*" multiple disabled aria-label="添加本机照片，仅本次显示">
-        </label>
-      </div>
-      <p id="status-info" role="status" aria-live="polite">正在准备冬夜画片…</p>
-      <details id="wx-help" class="wx-help" hidden>
-        <summary>微信里看不到画面或打不开相机？</summary>
-        <div>
-          <p id="wx-tip">点微信右上角「…」，选择在浏览器打开。没有这个选项，可复制链接到系统浏览器。</p>
-          <button type="button" id="wx-copy">复制网页链接</button>
-          <input id="wx-address" hidden type="text" readonly inputmode="none" aria-label="网页链接，可长按复制">
-          <small id="wx-copy-status" role="status" aria-live="polite"></small>
-        </div>
-      </details>
-    </section>
-    <noscript><p class="no-script">此页面需要 JavaScript。请在手机系统浏览器中打开；在微信可点右上角「…」选「在浏览器打开」或「复制链接」。</p></noscript>
+  <main aria-label="冬夜来信，手势圣诞树">
+    <div id="canvas-container" aria-label="可用手势控制的冬夜圣诞树"></div>
+    <div id="webcam-wrapper" aria-hidden="true" hidden><video id="webcam" autoplay playsinline muted></video></div>
+    <div id="loader" role="status"><i aria-hidden="true">✧</i><small id="load-note">若一直没有画面，请用系统浏览器打开。</small></div>
+    <button class="activation-surface" id="camera-toggle" type="button" disabled aria-label="允许后用前置相机识别手势；如未启动，轻点画面重试"></button>
+    <ol class="legend" aria-label="三种手势">
+      <li data-pose="TREE"><b>1</b><span>握拳聚拢</span></li>
+      <li data-pose="SCATTER"><b>2</b><span>张掌散开</span></li>
+      <li data-pose="FOCUS"><b>3</b><span>捏合看图</span></li>
+    </ol>
+    <output class="sr-only" id="status-info" aria-live="polite"></output>
+    <output id="debug-info" hidden></output>
+    <details id="wx-help" hidden>
+      <summary>摄像头暂不可用</summary>
+      <p id="wx-tip">点微信右上角「…」，选「在浏览器打开」。</p>
+      <button type="button" id="wx-copy">复制链接</button>
+      <input id="wx-address" hidden type="text" readonly inputmode="none" aria-label="可长按复制网页链接">
+      <small id="wx-copy-status" role="status"></small>
+    </details>
+    <noscript><p class="no-script">此页需要 JavaScript。请在系统浏览器中打开。</p></noscript>
   </main>
-  <script src="js/wechat-help.js" defer></script>
-  <script type="module" src="js/main.js"></script>
+  <script src="js/wechat-help.js?v=11" defer></script>
+  <script type="module" src="js/main.js?v=11"></script>
 </body>
 </html>

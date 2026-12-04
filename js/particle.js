@@ -47,6 +47,7 @@ export class Particle {
         this.posTree = new THREE.Vector3();
         this.posScatter = new THREE.Vector3();
         this.baseScale = mesh.scale.x;
+        this.wasFocused = false;
 
         const speedMult = type === 'PHOTO' ? 0.3 : 2.0;
         this.spinSpeed = new THREE.Vector3(
@@ -105,7 +106,14 @@ export class Particle {
             target = this.posTree;
         }
 
-        this.mesh.position.lerp(target, damp(isFocused ? 5.0 : 2.0, dt));
+        // Do not wait for a card from the far/back side to cross the whole cloud.
+        // The very first render frame of FOCUS already contains a readable card.
+        if (isFocused && !this.wasFocused) {
+            this.mesh.position.copy(target);
+            this.mesh.scale.setScalar(this.targetScale(mode,true)*.91);
+        } else {
+            this.mesh.position.lerp(target, damp(isFocused ? 22 : 2, dt));
+        }
 
         if (mode === 'SCATTER') {
             this.mesh.rotation.x += this.spinSpeed.x * dt;
@@ -125,7 +133,8 @@ export class Particle {
 
         if (isFocused) this.mesh.lookAt(camera.position);
 
-        this.mesh.scale.lerp(_tmpScale.setScalar(this.targetScale(mode, isFocused)), damp(4, dt));
+        this.mesh.scale.lerp(_tmpScale.setScalar(this.targetScale(mode, isFocused)), damp(isFocused ? 22 : 4, dt));
+        this.wasFocused = isFocused;
 
         if (this.instanced) {
             this.mesh.updateMatrix();
@@ -140,7 +149,7 @@ export class Particle {
             return this.baseScale * (0.8 + 0.4 * Math.sin(clock.elapsedTime * 4 + this.mesh.id));
         }
         if (mode === 'SCATTER' && this.type === 'PHOTO') return this.baseScale * 2.5;
-        if (mode === 'FOCUS') return isFocused ? Math.min(4.5, Math.max(0.8, camera.aspect * 6.3)) : this.baseScale * 0.8;
+        if (mode === 'FOCUS') return isFocused ? Math.min(6, Math.max(0.8, camera.aspect * 6.6)) : this.baseScale * 0.8;
         return this.baseScale;
     }
 }
