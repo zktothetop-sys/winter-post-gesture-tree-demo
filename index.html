@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050d1a">
+  <meta name="description" content="一封会发光的圣诞来信。开启前置摄像头，用手势聚起星光、展开冬景、读一张照片。">
+  <title>冬夜来信 · 手势照片圣诞树</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/","@mediapipe/tasks-vision":"./vendor/mediapipe/vision_bundle.mjs"}}
+  </script>
+</head>
+<body>
+  <main aria-label="冬夜来信，互动圣诞贺卡">
+    <div id="canvas-container" aria-label="手势控制的三维圣诞树"></div>
+    <div class="folio" aria-hidden="true"></div>
+    <header class="masthead">
+      <div class="edition"><span class="mark" aria-hidden="true">✦</span><span>WINTER POST</span><i></i><span>Nº 01</span></div>
+      <h1>冬夜来信<span aria-hidden="true">.</span></h1>
+      <p class="signature" lang="en">Merry Christmas</p>
+    </header>
+    <div class="date" aria-hidden="true"><span>DEC</span><b>25</b></div>
+    <aside id="webcam-wrapper" hidden aria-label="镜像摄像头预览">
+      <video id="webcam" autoplay playsinline muted></video>
+      <small>前置镜头</small><output id="debug-info" hidden></output>
+    </aside>
+    <div id="loader" role="status"><span class="load-star" aria-hidden="true">✦</span>
+      <strong>正在点亮这棵树</strong>
+      <small id="load-note">若一直没有画面：微信右上角「…」→ 在浏览器打开；没有该选项，可复制链接到系统浏览器。</small>
+    </div>
+    <section class="controls" aria-label="手势说明与摄像头">
+      <ol class="legend" aria-label="三种手势">
+        <li><b>01</b><span>握拳<em>聚成树</em></span></li>
+        <li><b>02</b><span>张掌<em>散成星</em></span></li>
+        <li><b>03</b><span>捏合<em>看照片</em></span></li>
+      </ol>
+      <div class="actions">
+        <button id="camera-toggle" type="button" disabled aria-pressed="false">开启手势</button>
+        <label class="photo-button" title="从本机选择照片，仅在本次打开时显示">
+          <span aria-hidden="true">＋</span> 加照片
+          <input type="file" id="file-input" accept="image/*" multiple disabled aria-label="添加本机照片，仅本次显示">
+        </label>
+      </div>
+      <p id="status-info" role="status" aria-live="polite">正在准备冬夜画片…</p>
+      <details id="wx-help" class="wx-help" hidden>
+        <summary>微信里看不到画面或打不开相机？</summary>
+        <div>
+          <p id="wx-tip">点微信右上角「…」，选择在浏览器打开。没有这个选项，可复制链接到系统浏览器。</p>
+          <button type="button" id="wx-copy">复制网页链接</button>
+          <input id="wx-address" hidden type="text" readonly inputmode="none" aria-label="网页链接，可长按复制">
+          <small id="wx-copy-status" role="status" aria-live="polite"></small>
+        </div>
+      </details>
+    </section>
+    <noscript><p class="no-script">此页面需要 JavaScript。请在手机系统浏览器中打开；在微信可点右上角「…」选「在浏览器打开」或「复制链接」。</p></noscript>
+  </main>
+  <script src="js/wechat-help.js" defer></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
