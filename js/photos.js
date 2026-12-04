@@ -193,8 +193,8 @@ export function handleImageUpload(event) {
                 canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
                 const texture=new THREE.CanvasTexture(canvas); texture.colorSpace=THREE.SRGBColorSpace;
                 addPhotoToScene(texture);
-            } catch(e){ console.warn('[winter 1.2] PHOTO_DECODE',e.name); }
+            } catch(e){ console.warn('[winter 1.3] PHOTO_DECODE',e.name); }
             finally { URL.revokeObjectURL(url); }
         }
-    }).catch(e=>console.warn('[winter 1.2] PHOTO_BATCH',e.name));
+    }).catch(e=>console.warn('[winter 1.3] PHOTO_BATCH',e.name));
 }

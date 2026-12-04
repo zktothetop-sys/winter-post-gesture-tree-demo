@@ -6,6 +6,7 @@ export let scene,camera,renderer,composer,controls,mainGroup;
 export const clock=new THREE.Clock();
 const lens=Math.tan(Math.PI*21/180), radius=32;
 let galaxy, spiral, gas, grains, reduced;
+let lastGroundTime=0, groundLight=1, lastMode='TREE', waveStart=-99, waveOut=true;
 function resize(){
     const c=renderer.domElement.parentElement,w=Math.max(1,c.clientWidth||innerWidth),h=Math.max(1,c.clientHeight||innerHeight),a=w/h;
     camera.aspect=a;
@@ -34,7 +35,15 @@ export function initScene(){
     controls.addEventListener('start',()=>STATE.userControllingCamera=true);controls.addEventListener('end',()=>STATE.userControllingCamera=false);
     createGalaxy();resize();window.addEventListener('resize',resize);
     composer={render:()=>{
-        const level=STATE.mode==='FOCUS' ? .42 : 1;
+        const mode=STATE.mode, now=clock.elapsedTime, dt=Math.min(.1,Math.max(0,now-lastGroundTime));lastGroundTime=now;
+        if(mode!==lastMode){
+            // Only the nearby grains catch this wave; never blink the whole frame.
+            waveStart=mode==='FOCUS'?-99:now;waveOut=mode==='SCATTER';lastMode=mode;
+        }
+        const goal=mode==='FOCUS'?.28:mode==='SCATTER'?.73:1;
+        groundLight+=(goal-groundLight)*(1-Math.exp(-dt*9));const level=groundLight;
+        const age=(now-waveStart)/1.65, alive=age>=0 && age<1 && !reduced.matches;
+        grains.uniforms.wave.value=alive?(waveOut?age:1-age):-2;
         spiral.rotation.y=reduced.matches ? 0 : clock.elapsedTime*.025;
         gas.uniforms.power.value=level;grains.uniforms.power.value=level;
         grains.uniforms.time.value=reduced.matches ? 0 : clock.elapsedTime;
@@ -103,13 +112,19 @@ function createGalaxy(){
         props[k]=r;props[k+1]=rng();props[k+2]=rng();
     }
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('data',new THREE.BufferAttribute(props,3));
-    grains=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{time:{value:0},pr:{value:1},power:{value:1}},
-        vertexShader:`attribute vec3 data;uniform float time,pr,power;varying vec3 tint;varying float lum;
+    grains=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{time:{value:0},pr:{value:1},power:{value:1},wave:{value:-2}},
+        vertexShader:`attribute vec3 data;uniform float time,pr,power,wave;varying vec3 tint;varying float lum,facet;
         void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;
-        float b=pow(data.y,4.5),spark=smoothstep(.962,1.,data.y);gl_PointSize=clamp((1.85+2.65*b+1.5*spark)*pr*clamp(52./-mv.z,.75,1.65),1.5,13.);
+        float b=pow(data.y,4.5),spark=smoothstep(.965,.994,data.y);
+        float gleam=smoothstep(.30,.98,sin(time*(1.02+.45*data.z)+83.*data.z+34.*data.x));
+        float ripple=1.-smoothstep(.012,.105,abs(data.x-wave));
+        facet=spark*(.25+.75*gleam);
+        gl_PointSize=clamp((1.85+2.65*b+facet*5.0+ripple*b*1.3)*pr*clamp(52./-mv.z,.75,1.65),1.5,21.);
         tint=mix(vec3(1.,.71,.42),mix(vec3(.69,.44,.99),vec3(1.,.69,.88),data.z),smoothstep(.07,.36,data.x));
-        lum=(.30+.81*b)*(.89+.11*sin(31.*data.z+time*.85))*(1.-smoothstep(.84,1.,data.x))*power;}`,
-        fragmentShader:`varying vec3 tint;varying float lum;void main(){vec2 q=2.*gl_PointCoord-1.;float rr=dot(q,q);if(rr>1.)discard;
-        gl_FragColor=vec4(tint,lum*(.80*exp(-rr*4.3)+.20*exp(-rr*1.55)));}`});
+        tint=mix(tint,vec3(1.,.94,1.),.50*facet);
+        lum=(.30+.81*b+.55*facet+ripple*(.08+.34*b))*(.89+.11*sin(31.*data.z+time*.85))*(1.-smoothstep(.84,1.,data.x))*power;}`,
+        fragmentShader:`varying vec3 tint;varying float lum,facet;void main(){vec2 q=2.*gl_PointCoord-1.;float rr=dot(q,q);if(rr>1.)discard;
+        vec2 ax=abs(q);float blades=exp(-28.*min(ax.x,ax.y)-2.2*max(ax.x,ax.y));
+        gl_FragColor=vec4(tint,lum*(mix(.80*exp(-rr*4.3)+.20*exp(-rr*1.55),.68*exp(-rr*13.)+.58*blades,facet)));}`});
     const pts=new THREE.Points(g,grains);pts.renderOrder=-5;spiral.add(pts);
 }

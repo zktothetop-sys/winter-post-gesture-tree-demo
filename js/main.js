@@ -1,7 +1,7 @@
 /**
  * 入口：按顺序搭好场景，先跑起渲染循环，再去后台加载手势模型。
  */
-import { CONFIG, STATE, applyQuality } from './config.js';
+import { STATE, applyQuality } from './config.js';
 import { initScene, composer, controls, mainGroup, clock } from './scene.js';
 import { createTree, createDust, updateStar } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
@@ -16,10 +16,7 @@ const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
 function boot() {
     const tier = applyQuality();
-    console.info(
-        `[tree] 画质档位：${tier}（装饰物 ${CONFIG.particles.count} / 金尘 ${CONFIG.particles.dustCount} / 雪花 ${CONFIG.particles.snowCount}）` +
-        ' · 可用 ?quality=high|medium|low 强制指定'
-    );
+    console.info('[冬夜留影 1.3] RENDER', {quality:tier, reducedMotion:!!reducedMotion?.matches});
 
     // 要在 initUI 之前确定，否则首次引导会盖在演示画面上
     initDemo(pickRandomPhoto);
@@ -89,7 +86,7 @@ function updateRotation(dt) {
 }
 
 try { boot(); } catch(err) {
-    console.error('[winter 1.2] WEBGL_BOOT', err);
+    console.error('[winter 1.3] WEBGL_BOOT', err);
     const el=document.getElementById('loader');
     el.hidden=false; el.textContent='3D 场景没有启动。请用较新的 Safari 或 Chrome 打开，并确认浏览器允许 WebGL。';
 }
