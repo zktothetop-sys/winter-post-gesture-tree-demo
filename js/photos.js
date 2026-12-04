@@ -1,5 +1,5 @@
 /**
- * 照片：加载、做成金框拍立得、沿树身螺旋排布。
+ * 照片：加载、做成珠银相框、沿树身螺旋排布。
  */
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
@@ -20,10 +20,24 @@ const textureLoader = new THREE.TextureLoader();
 // 框体几何/材质共享，每张照片只新建一个平面
 const FRAME_GEO = new THREE.BoxGeometry(1.26, 1.26, 0.036);
 const FRAME_MAT = new THREE.MeshStandardMaterial({
-    color: CONFIG.colors.champagneGold,
+    color: 0xdccce5,
     metalness: 0.62,
     roughness: 0.32,
 });
+
+// At tree scale each memory is a two-sided silver locket. Its uncropped print
+// is a separate mesh shown immediately in scatter/focus, not a second download.
+const RIM = new THREE.CylinderGeometry(.58,.58,.05,40).rotateX(Math.PI/2);
+function locket(texture, width, height) {
+    const g = new THREE.Group(), crop = new THREE.CircleGeometry(.525,40);
+    const uv=crop.getAttribute('uv'), ux=Math.min(1,height/width), vy=Math.min(1,width/height);
+    for(let i=0;i<uv.count;i++) uv.setXY(i,.5+(uv.getX(i)-.5)*ux,.5+(uv.getY(i)-.5)*vy);
+    const mat=new THREE.MeshBasicMaterial({map:texture, toneMapped:false});
+    const front=new THREE.Mesh(crop,mat);front.position.z=.034;
+    const back=front.clone();back.rotation.y=Math.PI;back.position.z=-.034;
+    g.add(new THREE.Mesh(RIM,FRAME_MAT),front,back);
+    return g;
+}
 
 let layoutQueued = false;
 
@@ -115,8 +129,11 @@ export function addPhotoToScene(texture) {
     );
     photo.position.z = 0.04;
 
-    const group = new THREE.Group();
-    group.add(frame, photo);
+    const group = new THREE.Group(), print = new THREE.Group(), jewel = locket(texture,width,height);
+    const verso=photo.clone();verso.rotation.y=Math.PI;verso.position.z=-.04;
+    print.add(frame,photo,verso);print.visible=false;
+    group.add(jewel,print);
+    group.userData.locket=jewel;group.userData.fullPrint=print;
     group.scale.setScalar(0.8);
 
     photoMeshGroup.add(group);
@@ -151,7 +168,7 @@ export function updatePhotoLayout() {
         const y = -fullH * 0.40 + stepY * (i + 0.5);
         const normalizedH = (y + fullH / 2) / fullH;
 
-        // 照片沿针叶表面悬挂。
+        // 照片沿星尘树的锥面悬挂。
         const r = CONFIG.particles.treeRadius * Math.pow(1.0 - normalizedH, .89) + .26;
         const angle = normalizedH * Math.PI * 2 * CONFIG.photos.loops + i * GOLDEN_ANGLE;
 
@@ -176,8 +193,8 @@ export function handleImageUpload(event) {
                 canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
                 const texture=new THREE.CanvasTexture(canvas); texture.colorSpace=THREE.SRGBColorSpace;
                 addPhotoToScene(texture);
-            } catch(e){ console.warn('[winter 1.0] PHOTO_DECODE',e.name); }
+            } catch(e){ console.warn('[winter 1.2] PHOTO_DECODE',e.name); }
             finally { URL.revokeObjectURL(url); }
         }
-    }).catch(e=>console.warn('[winter 1.0] PHOTO_BATCH',e.name));
+    }).catch(e=>console.warn('[winter 1.2] PHOTO_BATCH',e.name));
 }

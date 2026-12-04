@@ -12,6 +12,8 @@ import { initUI, hideLoader, setStatus } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 import { particleSystem } from './particle.js';
 
+const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+
 function boot() {
     const tier = applyQuality();
     console.info(
@@ -75,7 +77,7 @@ function updateRotation(dt) {
         STATE.rotation.y += (targetY - STATE.rotation.y) * 3.0 * dt;
         STATE.rotation.x += (targetX - STATE.rotation.x) * 3.0 * dt;
     } else if (!STATE.userControllingCamera) {
-        const spin = STATE.mode === 'TREE' ? 0.3 : 0.1;
+        const spin = reducedMotion?.matches ? 0 : STATE.mode === 'TREE' ? 0.16 : 0.08;
         STATE.rotation.y += spin * dt;
         if (STATE.mode === 'TREE') {
             STATE.rotation.x += (0 - STATE.rotation.x) * 2.0 * dt;
@@ -87,7 +89,7 @@ function updateRotation(dt) {
 }
 
 try { boot(); } catch(err) {
-    console.error('[winter 1.0] WEBGL_BOOT', err);
+    console.error('[winter 1.2] WEBGL_BOOT', err);
     const el=document.getElementById('loader');
     el.hidden=false; el.textContent='3D 场景没有启动。请用较新的 Safari 或 Chrome 打开，并确认浏览器允许 WebGL。';
 }

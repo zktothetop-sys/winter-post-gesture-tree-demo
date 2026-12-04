@@ -8,7 +8,7 @@ const MODE_LABEL = { TREE:'握拳 · 聚成树', SCATTER:'张掌 · 散为星云
 let active=null, video, button, preview;
 const stopTracks = s => s?.getTracks().forEach(t => t.stop());
 function log(code, value) {
-    console.info('[冬夜留影 1.1]', code, value ?? '');
+    console.info('[冬夜留影 1.2]', code, value ?? '');
     document.documentElement.dataset.cameraEvent=code;
 }
 function setPhase(phase) {

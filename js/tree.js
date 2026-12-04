@@ -1,156 +1,221 @@
-// The fir is generated once as botanical sprays. Foliage and lights share a GPU
-// morph instead of recomputing a matrix for every leaf on the camera thread.
+// A single batch of stardust winds into a tapered, free-standing helix.
+// The stars, their dispersed positions and their colours never leave the GPU
+// during interaction. No bitmap, camera input, network or postprocessing here.
 import * as THREE from 'three';
-import { CONFIG,STATE } from './config.js';
-import { mainGroup,camera,clock,renderer } from './scene.js';
+import { CONFIG, STATE } from './config.js';
+import { mainGroup, camera, clock, renderer } from './scene.js';
 
-const TAU=Math.PI*2;
-let rng=27121825; function rand(){rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296;}
-const uMorph={value:0},uDim={value:1},uTime={value:0},uPx={value:1};
-const uniforms={morph:uMorph,dim:uDim,tm:uTime,px:uPx};
-let star,ornaments=[],oldTime=0;
-const treeY=t=>(t-.5)*CONFIG.particles.treeHeight;
-const radius=t=>CONFIG.particles.treeRadius*Math.pow(Math.max(0,1-t),.89);
-function cloud(){
-    const z=rand()*2-1,a=rand()*TAU,r=9+rand()*13,k=Math.sqrt(1-z*z)*r;
-    return [Math.cos(a)*k,z*r,Math.sin(a)*k];
+const TAU = Math.PI * 2;
+const morph = { value: 0 }, dim = { value: 1 }, elapsed = { value: 0 }, projection = { value: 1 };
+const uniforms = { spread: morph, exposure: dim, phase: elapsed, projectionPx: projection };
+let state = 0xCEDA2026, crown, oldTime = 0;
+const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+function random() { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; }
+function gaussian() { return random() + random() + random() + random() - 2; }
+function cloud() {
+    const z = random() * 2 - 1, a = random() * TAU, r = 8 + 13 * random(), k = Math.sqrt(1-z*z)*r;
+    return [k*Math.cos(a), z*r, k*Math.sin(a)];
 }
-function polar(r,a,y){return [Math.cos(a)*r,y,Math.sin(a)*r];}
-const sprigVertex=`attribute vec3 shade;attribute vec3 drift;uniform float morph;varying vec3 col;
-void main(){col=shade;vec3 p=mix(position,drift+position*.18,morph);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`;
-const sprigFragment=`varying vec3 col;uniform float dim;void main(){gl_FragColor=vec4(col*dim,1.);}`;
-function firNeedles(){
-    const verts=[],colors=[],targets=[];
-    function vertex(p,color,gain,d){verts.push(...p);colors.push(color[0]*gain,color[1]*gain,color[2]*gain);targets.push(...d);}
-    function tri(p,q,r,c,d){vertex(p,c,.49,d);vertex(q,c,.91,d);vertex(r,c,1.16,d);}
-    const layers=CONFIG.activeQuality==='high'?31:CONFIG.activeQuality==='medium'?28:25;
-    for(let li=0;li<layers;li++){
-        const t=(li+.35)/layers,by=treeY(t),maxr=radius(t);
-        const rays=Math.max(5,Math.round(7+9*(1-t)));
-        for(let ray=0;ray<rays;ray++){
-            const a=TAU*ray/rays+li*2.39996+(rand()-.5)*.15,ca=Math.cos(a),sa=Math.sin(a);
-            const reach=maxr*(.81+.2*rand()),sag=(.24+.68*(1-t))*(.82+.3*rand()),jitter=(rand()-.5)*.36;
-            const basis=(r,side,y)=>[r*ca-side*sa,y,r*sa+side*ca];
-            const colorGain=.8+.40*rand(),d=cloud();
-            function path(u){return by+jitter+.49*(1-t)-sag*Math.sin(2.3*u)+.35*u*u;}
-            const n=Math.round(4+5*(1-t));
-            // Dark rich interior silhouettes bridge the airy needles. Broken lobes,
-            // not a continuous cone, give backlit space between branch tiers.
-            for(let j=0;j<n;j++){
-                const u=.045+.88*j/n,tipU=u+.10,base=reach*u;
-                const width=(.086+.175*Math.pow(1-u,.7))*reach*(.7+.3*rand());
-                for(const side of [-1,1]){
-                    const st=basis(base,0,path(u)),en=basis(reach*tipU,side*width,path(u)+.29);
-                    const bark=[.073*colorGain,.175*colorGain,.137*colorGain];
-                    tri(st,basis(base+.15,side*.045,path(u)-.055),en,bark,d);
-                    const ns=CONFIG.activeQuality==='high'?9:7;
-                    const leafCloud=cloud();
-                    for(let b=0;b<ns;b++){
-                        const v=(b+.35)/ns,ar=base+(reach*tipU-base)*v;
-                        const az=side*width*v,ay=path(u)+.29*v-.08*Math.sin(Math.PI*v);
-                        const len=(.13+.32*(1-t)*(.75+.5*rand())+.11*(1-v)),w=.027+.028*(1-t);
-                        const evergreen=rand()>.86;
-                        const val=(.67+.51*rand())*(.83+.2*v)*colorGain;
-                        const tint=evergreen?[.36*val,.56*val,.415*val]:[.105*val,.41*val,.28*val];
-                        const needleDirection=b%2===0?-1:1;
-                        const tip=basis(ar+len*(.26+.76*rand()),az+side*len*(.40+.75*rand())*needleDirection,ay+.15+rand()*.23);
-                        tri(basis(ar-w,az,ay-.04),basis(ar+w,az+side*.022,ay+.045),tip,tint,leafCloud);
-                    }
-                }
-            }
+function spine(u) {
+    // Crescent-shaped layers: the last two turns gather much closer together at the tip.
+    const t = 1 - Math.pow(1 - u, 1.22);
+    const a = u * TAU * 5.43 + .41 + .13*Math.sin(u*8.4);
+    const r = CONFIG.particles.treeRadius * Math.pow(1-t, .86);
+    const y = (t-.487)*CONFIG.particles.treeHeight + .10*(1-t)*Math.sin(a*2);
+    return [a, r, y];
+}
+const ink = {
+    plasma: [.49, .16, .85], orchid: [.78, .33, .94], rose: [1., .50, .79],
+    lilac: [.77, .69, 1.], pearl: [.98, .89, 1.], ice: [.89, .97, 1.]
+};
+
+function stardust() {
+    const p=[], drift=[], tint=[], size=[], seed=[], type=[];
+    function put(a,r,y,col,diameter,kind) {
+        p.push(Math.cos(a)*r,y,Math.sin(a)*r);
+        drift.push(...cloud()); tint.push(...col); size.push(diameter);
+        seed.push(random()*TAU); type.push(kind);
+    }
+    const tier=CONFIG.activeQuality;
+    const count=tier==='high'?10400:tier==='medium'?8150:6450;
+    for(let i=0;i<count;i++){
+        const u=1-Math.pow(random(), .70), [a,r,y]=spine(u);
+        const w=.24+1.22*Math.pow(1-u,.62), k=random();
+        let radial, vertical, color, diameter, kind;
+        if(k<.46){
+            // The silver surface has two extremely fine, slightly plaited fibres,
+            // never a solid neon tube. Every bead can break away from the ribbon.
+            const wire=random()<.53?1:-1, weave=Math.sin(a*1.47+.43);
+            radial=w*(wire*.36+.37*gaussian());
+            vertical=w*(wire*.22*weave+.18+.36*gaussian());
+            color=random()<.72?[.97,.99,1.]:random()<.64?ink.ice:ink.pearl;
+            diameter=(.15+random()*.22)*(.81+.19*w); kind=random()<.052?1:0;
+        }else if(k<.79){
+            // Dyed inner edge, with a pink crest and a deep violet underskirt.
+            radial=w*(gaussian()*.64-.10);
+            vertical=w*(gaussian()*.58-.09);
+            color=vertical<-.27*w?(random()<.60?ink.plasma:ink.orchid):
+                (random()<.42?ink.rose:random()<.55?ink.orchid:ink.lilac);
+            diameter=(.115+.235*random())*(.8+.2*w); kind=0;
+        }else if(k<.88){
+            // A broad but low-opacity veil is built of separate soft bokeh sprites.
+            radial=w*(.64*gaussian()-.08); vertical=w*(.41*gaussian()-.13);
+            color=random()<.60?ink.plasma:ink.rose;
+            diameter=(.67+.88*random())*(.53+.47*w); kind=2;
+        }else if(k<.956){
+            const a2=random()*TAU, sy=(random()-.5)*1.6*w;
+            put(a2,r*(.61+random()*.41),y+sy,random()<.35?ink.pearl:random()<.5?ink.orchid:ink.rose,
+                .085+random()*.20,random()<.08?1:3); continue;
+        }else{
+            // Step-out stars live just off the edge, still unmistakably part of the tree.
+            radial=w*(.30+random()*1.23); vertical=w*gaussian()*.81;
+            color=random()<.60?ink.pearl:random()<.65?ink.rose:ink.ice;
+            diameter=.30+random()*.38; kind=random()<.37?1:3;
         }
+        put(a+gaussian()*.031,Math.max(.01,r+radial),y+vertical,color,diameter,kind);
+    }
+    // A separate airy core, not more beads on top of the spiral. The black
+    // gaps show through while parallax gives the open helix a real interior.
+    const innerCount=Math.round(count*.31);
+    for(let i=0;i<innerCount;i++){
+        const t=1-Math.pow(random(),.51),a=random()*TAU;
+        const envelope=CONFIG.particles.treeRadius*Math.pow(1-t,.86);
+        const y=(t-.484)*CONFIG.particles.treeHeight;
+        const r=envelope*(.08+.88*Math.pow(random(),.55));
+        const edge=random(),c=edge<.40?ink.orchid:edge<.76?ink.rose:edge<.88?ink.lilac:ink.pearl;
+        const isGlint=random()<.062;
+        put(a,r,y,c,(isGlint?.44+random()*.26:.19+.28*random())*(.80+.20*(1-t)),isGlint?1:4);
     }
     const geometry=new THREE.BufferGeometry();
-    for(const [name,arr] of [['position',verts],['shade',colors],['drift',targets]])geometry.setAttribute(name,new THREE.Float32BufferAttribute(arr,3));
-    const mesh=new THREE.Mesh(geometry,new THREE.ShaderMaterial({uniforms,side:THREE.DoubleSide,vertexShader:sprigVertex,fragmentShader:sprigFragment}));
-    mesh.frustumCulled=false;mainGroup.add(mesh);
-}
-function lamps(){
-    const pos=[],target=[],color=[],sizes=[],seeds=[],kinds=[];
-    const add=(p,c,s,k,seed=rand())=>{pos.push(...p);target.push(...cloud());color.push(...c);sizes.push(s);seeds.push(seed);kinds.push(k);};
-    // Closely spaced champagne bulbs form a narrow helical garland. Each is
-    // still an individual soft, antialiased light with a slightly different wick.
-    const turns=4.45,N=CONFIG.activeQuality==='high'?870:650;
-    for(let i=0;i<N;i++){
-        const t=.025+.955*(i/(N-1)),a=t*TAU*turns+.48;
-        const r=radius(t)*(1.006+.014*Math.sin(3*a))+.055;
-        const y=treeY(t)-.22*(1-t)*Math.pow(Math.sin(a+.4),2);
-        const p=polar(r+(rand()-.5)*.15,a+(rand()-.5)*.012,y+(rand()-.5)*.085);
-        const v=.62+rand()*.38;
-        add(p,[1,.70+.21*rand(),.30+.30*rand()],(.23+.31*rand())*v,i%19===0?1:0);
+    for(const [key,values,n] of [['position',p,3],['cloudPosition',drift,3],['starColor',tint,3],
+        ['diameter',size,1],['seed',seed,1],['kind',type,1]]){
+        geometry.setAttribute(key,new THREE.Float32BufferAttribute(values,n));
     }
-    const sparks=CONFIG.particles.count;
-    for(let i=0;i<sparks;i++){
-        const t=.01+.98*(1-Math.sqrt(rand())),a=rand()*TAU,r=radius(t)*(.69+.37*rand());
-        const warm=rand()>.35,white=rand()>.93;
-        const c=white?[.87,.99,.92]:warm?[1,.71+.16*rand(),.42+.18*rand()]:[.32,.70+.19*rand(),.57];
-        add(polar(r,a,treeY(t)),c,rand()>.975?.63:.105+rand()*.20,rand()>.87?1:0);
-    }
-    // Hovering golden motes right at the foot make the tree feel grounded.
-    for(let i=0;i<140;i++){const a=rand()*TAU,r=(.3+Math.sqrt(rand())*.78)*CONFIG.particles.treeRadius;add(polar(r,a,treeY(0)-.30+rand()*.16),[.91,.62,.28],.10+rand()*.12,0);}
-    const g=new THREE.BufferGeometry();
-    for(const [field,data,n] of [['position',pos,3],['drift',target,3],['shade',color,3],['size',sizes,1],['seed',seeds,1],['kind',kinds,1]])g.setAttribute(field,new THREE.Float32BufferAttribute(data,n));
-    const mat=new THREE.ShaderMaterial({uniforms,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-        vertexShader:`attribute vec3 drift,shade;attribute float size,seed,kind;uniform float tm,morph,px,dim;varying vec3 col;varying float k,shine;
-        void main(){vec3 p=mix(position,drift,morph);p.y+=morph*.19*sin(tm*.5+seed*20.);vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
-        gl_PointSize=clamp(px*size*(1.+morph*.40)/max(4.,-mv.z),1.3,57.);col=shade;k=kind;shine=(.84+.16*sin(tm*(.9+seed)+seed*36.))*dim;}`,
-        fragmentShader:`varying vec3 col;varying float k,shine;void main(){vec2 uv=gl_PointCoord*2.-1.;float rr=dot(uv,uv);if(rr>1.)discard;
-        float glow=.35*exp(-4.8*rr)+.75*exp(-24.*rr);float core=exp(-50.*rr);
-        float star=(exp(-abs(uv.x)*55.)*exp(-abs(uv.y)*4.3)+exp(-abs(uv.y)*55.)*exp(-abs(uv.x)*4.3))*.44*k;
-        gl_FragColor=vec4(mix(col,vec3(1.,.99,.91),core*.72),min(1.,(glow+star)*shine)*(1.-smoothstep(.74,1.,rr)));}`});
-    const pts=new THREE.Points(g,mat);pts.frustumCulled=false;pts.renderOrder=1;mainGroup.add(pts);
+    const material=new THREE.ShaderMaterial({
+        uniforms, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, toneMapped:false,
+        vertexShader:`
+            attribute vec3 cloudPosition,starColor;
+            attribute float diameter,seed,kind;
+            uniform float spread,exposure,phase,projectionPx;
+            varying vec3 col; varying float form,lum;
+            void main() {
+                float halo=step(1.5,kind)*(1.-step(2.5,kind));
+                float floaty=step(2.5,kind);
+                vec3 at=position;
+                float t=phase*.37+seed;
+                at.x+=sin(t)*(.025+.15*floaty);
+                at.y+=sin(t*.91+seed*.8)*(.022+.16*floaty);
+                vec3 to=cloudPosition+vec3(sin(t),cos(t*1.1),sin(t*.6+2.))*.32;
+                vec4 mv=modelViewMatrix*vec4(mix(at,to,spread),1.);
+                float depth=mv.z-(modelViewMatrix*vec4(0.,0.,0.,1.)).z;
+                float side=mix(.61,1.,smoothstep(-5.,3.,depth));
+                float scint=.82+.18*sin(phase*(.67+seed*.09)+seed*5.);
+                lum=mix(side,.83,spread)*scint*exposure;
+                col=starColor; form=kind;
+                gl_Position=projectionMatrix*mv;
+                gl_PointSize=clamp(projectionPx*diameter*mix(1.,1.12,spread)/max(.5,-mv.z),1.45,mix(38.,60.,halo));
+            }`,
+        fragmentShader:`
+            varying vec3 col; varying float form,lum;
+            void main(){
+                vec2 d=gl_PointCoord*2.-1.; float r2=dot(d,d);
+                if(r2>=1.) discard;
+                float rim=1.-smoothstep(.65,1.,r2);
+                float core=exp(-10.*r2);
+                float dotLight=.77*core+.25*exp(-3.6*r2);
+                if(form>.5 && form<1.5){
+                    vec2 a=abs(d);
+                    float rays=exp(-44.*a.x-3.8*a.y)+exp(-44.*a.y-3.8*a.x);
+                    dotLight+=rays*.38;
+                }
+                float halo=step(1.5,form)*(1.-step(2.5,form));
+                float intensity=mix(dotLight,.107*exp(-3.9*r2),halo);
+                vec3 rgb=mix(col,vec3(1.,.98,1.),core*(1.-halo)*.22);
+                gl_FragColor=vec4(rgb,intensity*rim*lum);
+            }`
+    });
+    const points=new THREE.Points(geometry,material);
+    points.renderOrder=1;points.frustumCulled=false;mainGroup.add(points);
 }
-function baubles(){
-    const sphere=new THREE.SphereGeometry(1,18,14),cap=new THREE.CylinderGeometry(.34,.41,.26,10);
-    const palette=[0xae1838,0xaa1937,0xdf4350,0xcf9b49,0xcdd3bc];
-    const mats=palette.map(color=>new THREE.MeshStandardMaterial({color,metalness:.32,roughness:.22}));
-    const gold=new THREE.MeshStandardMaterial({color:0xdbb978,metalness:.32,roughness:.32});
-    // Batched pieces; their glints come from the lights, not flat square pixels.
-    const count=32,balls=new THREE.InstancedMesh(sphere,new THREE.MeshStandardMaterial({metalness:.26,roughness:.22}),count);
-    const caps=new THREE.InstancedMesh(cap,gold,count); caps.frustumCulled=balls.frustumCulled=false;
-    mainGroup.add(balls,caps);const tmp=new THREE.Object3D();
-    for(let i=0;i<count;i++){
-        const t=.10+.81*i/count,a=i*2.4+.31,r=radius(t)*.98,cc=polar(r,a,treeY(t));
-        const p=new THREE.Vector3(...cc),s=(.12+rand()*.14)*(1.03-.45*t);
-        balls.setColorAt(i,mats[i%palette.length].color);
-        ornaments.push({balls,caps,tmp,i,p,s,d:new THREE.Vector3(...cloud())});
-    }
-    mats.forEach(m=>m.dispose());moveBaubles(0);
-}
-function moveBaubles(m){
-    for(const {balls,caps,tmp,i,p,s,d} of ornaments){
-        tmp.position.copy(p).lerp(d,m);tmp.scale.setScalar(s*(1+m*.25));tmp.updateMatrix();balls.setMatrixAt(i,tmp.matrix);
-        tmp.position.y+=tmp.scale.y*.99;tmp.updateMatrix();caps.setMatrixAt(i,tmp.matrix);
-    }
-    if(ornaments.length){ornaments[0].balls.instanceMatrix.needsUpdate=true;ornaments[0].caps.instanceMatrix.needsUpdate=true;}
-}
+
 function starTop(){
-    const group=new THREE.Group(),outer=1.17,inner=.52;
-    function outline(scale){
-        return Array.from({length:10},(_,i)=>{const a=Math.PI/2+i*Math.PI/5,r=(i%2?inner:outer)*scale;return new THREE.Vector2(Math.cos(a)*r,Math.sin(a)*r);});
+    // Solid cut-silver star, not a halo substituted for the star. Ten faces
+    // surround a raised centre. The pale rim stays legible over the soft light.
+    const group=new THREE.Group(), vertices=[],colors=[];
+    const outer=1.58,inner=.655;
+    function xy(i){
+        const a=Math.PI/2+i*Math.PI/5, r=i%2?inner:outer;
+        return [Math.cos(a)*r,Math.sin(a)*r];
     }
-    const poly=new THREE.Shape(outline(1));poly.closePath();const hole=new THREE.Path(outline(.77).reverse());hole.closePath();poly.holes.push(hole);
-    const ring=new THREE.Mesh(new THREE.ExtrudeGeometry(poly,{depth:.075,bevelEnabled:true,bevelSegments:3,bevelSize:.025,bevelThickness:.035}),
-        new THREE.MeshStandardMaterial({color:0xffe9af,emissive:0xffbd63,emissiveIntensity:.65,metalness:.24,roughness:.25,side:THREE.DoubleSide}));
-    group.add(ring); const sz=128,c=document.createElement('canvas');c.width=c.height=sz;const ctx=c.getContext('2d');
-    const gr=ctx.createRadialGradient(64,64,0,64,64,64);
-    gr.addColorStop(0,'rgba(255,223,132,.80)');gr.addColorStop(.1,'rgba(255,223,132,.50)');gr.addColorStop(.35,'rgba(255,176,68,.18)');gr.addColorStop(1,'rgba(255,155,55,0)');
-    ctx.fillStyle=gr;ctx.fillRect(0,0,128,128);const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
-    const halo=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false,opacity:.62}));
-    halo.position.z=-.10;halo.scale.setScalar(5.3);group.add(halo);
-    const jewels=new THREE.MeshBasicMaterial({color:0xfff5d9,toneMapped:false});
-    const bead=new THREE.SphereGeometry(.055,10,8);
-    for(const p of outline(.97)){const gem=new THREE.Mesh(bead,jewels);gem.position.set(p.x,p.y,.11);group.add(gem);}
-    group.position.y=treeY(1)+.65;mainGroup.add(group);star=group;
+    const facets=[
+        [.91,.95,1.],[.77,.82,.97],[.97,.97,1.],[.83,.89,1.],
+        [.98,.99,1.],[.79,.84,.96],[.92,.95,1.],[.75,.82,.95],
+        [.99,1.,1.],[.88,.91,1.]
+    ];
+    for(let i=0;i<10;i++){
+        const p=xy(i),q=xy(i+1),c=facets[i],factor=i%2?.97:1;
+        vertices.push(0,0,.38,p[0],p[1],0,q[0],q[1],0);
+        colors.push(1.,1.,1.,c[0]*factor,c[1]*factor,c[2]*factor,...c);
+    }
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    const crystal=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
+        vertexColors:true,side:THREE.DoubleSide,toneMapped:false,
+        vertexShader:`varying vec3 facet;void main(){facet=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`varying vec3 facet;void main(){gl_FragColor=vec4(facet,1.);}`
+    }));
+    group.add(crystal);
+    // One analytical lens halo instead of full-screen bloom: long silver rays,
+    // a pink-violet outer gradient, and a steady bright centre between breaths.
+    const halo=new THREE.Mesh(new THREE.PlaneGeometry(10.2,10.2),new THREE.ShaderMaterial({
+        uniforms:{phase:elapsed},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,
+        vertexShader:`varying vec2 st;void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`
+            varying vec2 st;uniform float phase;
+            void main(){
+                vec2 q=st;vec2 b=abs(q);float r=length(q);
+                float breath=.93+.07*sin(phase*1.2);
+                float core=exp(-4.2*r),veil=exp(-4.4*r*r);
+                float flare=exp(-b.x*57.-b.y*3.65)+exp(-b.y*62.-b.x*3.2);
+                vec2 v=abs(vec2(q.x+q.y,q.x-q.y))*.707;
+                float diagonal=exp(-v.x*69.-v.y*5.2)+exp(-v.y*69.-v.x*5.2);
+                float rayPulse=.77+.23*sin(phase*1.52+.4);
+                vec3 light=vec3(.53,.31,.83)*veil*.38+vec3(1.,.89,.96)*core*1.16
+                    +vec3(.98,.98,1.)*(flare*.89+diagonal*.63)*rayPulse;
+                gl_FragColor=vec4(light,breath*(1.-smoothstep(.59,1.,r)));
+            }`
+    }));
+    halo.position.z=-.07;halo.renderOrder=1;group.add(halo);
+    // Tight warm-white nucleus floating just above the silver facets; the
+    // translucent edges feather down before they can erase the five points.
+    const nucleus=new THREE.Mesh(new THREE.PlaneGeometry(3.38,3.38),new THREE.ShaderMaterial({
+        uniforms:{phase:elapsed},transparent:true,depthWrite:false,toneMapped:false,
+        vertexShader:`varying vec2 st;void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`varying vec2 st;uniform float phase;void main(){
+            vec2 q=st-vec2(-.018,.026),b=abs(q);float r=length(q);
+            float fire=exp(-12.*r*r),gloss=exp(-47.*b.x-4.1*b.y)+exp(-47.*b.y-4.1*b.x);
+            vec3 c=mix(vec3(1.,.90,.81),vec3(1.,1.,.98),smoothstep(.32,.88,fire));
+            float opacity=clamp(fire*.93+gloss*(.53+.08*sin(phase*1.15)),0.,1.)*(1.-smoothstep(.57,.99,r));
+            gl_FragColor=vec4(c,opacity);
+        }`
+    }));
+    nucleus.position.z=.41;nucleus.renderOrder=3;group.add(nucleus);
+    group.position.y=spine(1)[2]+1.04;mainGroup.add(group);crown=group;
 }
-export function createTree(){firNeedles();lamps();baubles();starTop();}
-export function createDust(){/* Sparkles and dust are in the same GPU batch. */}
+
+export function createTree(){stardust();starTop();}
+export function createDust(){/* Tree dust and glints share one draw call. */}
 export function updateStar(){
     const now=clock.elapsedTime,dt=Math.min(.10,Math.max(0,now-oldTime));oldTime=now;
-    const target=STATE.mode==='TREE'?0:1,prev=uMorph.value;
-    uMorph.value=target+(prev-target)*Math.exp(-dt*4);
-    uDim.value+=( (STATE.mode==='FOCUS'?.36:1)-uDim.value)*(1-Math.exp(-dt*8));
-    uTime.value=now;uPx.value=renderer.domElement.height*.5/(Math.tan(camera.fov*Math.PI/360));
-    if(Math.abs(prev-uMorph.value)>.00001)moveBaubles(uMorph.value);
-    if(star){star.lookAt(camera.position);star.scale.setScalar((1-uMorph.value)*(.995+.012*Math.sin(now*1.42)));star.visible=uMorph.value<.995;}
+    const target=STATE.mode==='TREE'?0:1;
+    morph.value=target+(morph.value-target)*Math.exp(-dt*4.3);
+    dim.value+=((STATE.mode==='FOCUS'?.26:1)-dim.value)*(1-Math.exp(-dt*8));
+    elapsed.value=still?.matches?0:now;
+    projection.value=renderer.domElement.height*.5/Math.tan(camera.fov*Math.PI/360);
+    if(crown){
+        crown.lookAt(camera.position);
+        crown.scale.setScalar((1-morph.value)*(1+.023*Math.sin(elapsed.value*1.2)));
+        crown.visible=morph.value<.995;
+    }
 }

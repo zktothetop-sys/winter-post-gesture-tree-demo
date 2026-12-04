@@ -92,6 +92,10 @@ export class Particle {
     }
 
     update(dt, mode, focusTargetMesh) {
+        if (this.mesh.userData?.locket) {
+            this.mesh.userData.locket.visible = mode === 'TREE';
+            this.mesh.userData.fullPrint.visible = mode !== 'TREE';
+        }
         const isFocused = mode === 'FOCUS' && this.mesh === focusTargetMesh;
 
         let target;
