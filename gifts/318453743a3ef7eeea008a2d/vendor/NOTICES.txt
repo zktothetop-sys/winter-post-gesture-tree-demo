@@ -1,0 +1,22 @@
+Third-party materials — Gesture Christmas Tree mobile 1.0
+
+Three.js r160: three@0.160.0. Copyright Three.js Authors, MIT.
+https://www.npmjs.com/package/three/v/0.160.0
+Original npm archive SHA-512: DLU8lc0zNIPkM7rH5/e1Ks1Z8tWCGRq6g8mPowdDJpw1CFBJMU7UoJjC6PefXW7z//SSl0b2+GCw14LB+uDhng==
+License: three/LICENSE. Only the module and the referenced examples are included.
+
+MediaPipe Tasks Vision: @mediapipe/tasks-vision@0.10.3, Google LLC.
+https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.3
+Original npm archive SHA-512: q6yPXKGlANzLUc77X1zN+AKLFTiviCYtRXv5SV27GnbUVw0lsy94ybBmsxIMa+pATWIi0GmmtENJt3k0BAQheA==
+License: Apache License 2.0 and bundled notices (mediapipe/LICENSE).
+Source for license text: https://github.com/google-ai-edge/mediapipe/blob/v0.10.3/LICENSE
+Unmodified ESM runtime, SIMD and non-SIMD JavaScript/WASM files.
+
+Hand Landmarker full float16 v1 by Google LLC, SHA-256: fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1
+Original release: https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker
+Google model card, page 2: Apache License, Version 2.0 (text: mediapipe/LICENSE).
+https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Hand%20Tracking%20%28Lite_Full%29%20with%20Fairness%20Oct%202021.pdf
+
+MediaPipe and Three.js are loaded from this site's own origin at runtime.
+This provenance file cites external upstream sources; these URLs are not runtime dependencies.
